@@ -1,0 +1,71 @@
+# 揭棋对弈程序
+
+这是一个基于 TCP Socket 和 JSON 行协议的揭棋真人对弈程序。
+
+## 编译
+
+```bash
+mvn package
+```
+
+## 运行服务器
+
+```bash
+java -jar target/jieqi-1.0-SNAPSHOT.jar server 8888
+```
+
+服务器会等待两个客户端连接，连接满两人后自动开始一局。服务器负责随机生成暗子真实身份、校验着法、计时、广播结果，并在 `target/records` 下保存棋谱。
+
+## 运行客户端
+
+打开两个终端分别运行：
+
+```bash
+java -jar target/jieqi-1.0-SNAPSHOT.jar client localhost 8888 user1
+java -jar target/jieqi-1.0-SNAPSHOT.jar client localhost 8888 user2
+```
+
+## 运行图形化客户端
+
+先启动服务器：
+
+```bash
+java -jar target/jieqi-1.0-SNAPSHOT.jar server 8888
+```
+
+然后分别打开两个图形化客户端：
+
+```bash
+java -jar target/jieqi-1.0-SNAPSHOT.jar gui localhost 8888 user1
+java -jar target/jieqi-1.0-SNAPSHOT.jar gui localhost 8888 user2
+```
+
+图形化客户端支持连接服务器、显示棋盘、点击棋子走子或翻子、认输和查看服务器消息。操作方式：
+
+- 点击己方棋子选中。
+- 再点击目标位置移动。
+- 对暗子再次点击同一位置表示原地翻子。
+
+客户端命令：
+
+```text
+move b7 b6
+flip b7
+resign
+quit
+```
+
+客户端会先根据本地可见棋盘拦截明显错误着法；服务器仍是最终裁判。
+
+## JSON 协议
+
+客户端也可以直接发送 JSON 行消息：
+
+```json
+{"messageType":"move","source":"b7","destination":"b6"}
+{"messageType":"move","source":"b7","destination":"b7","isFlip":true}
+{"messageType":"Resign"}
+{"messageType":"ping","timestamp":1712345678901}
+```
+
+服务器会广播 `gameStart`、`moveResult`、`gameOver`、`timeout` 等消息。
