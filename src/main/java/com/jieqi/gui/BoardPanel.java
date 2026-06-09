@@ -111,7 +111,7 @@ final class BoardPanel extends JPanel {
         }
         for (int screenY = 0; screenY < 10; screenY++) {
             Pos pos = screenToBoard(0, screenY);
-            g.drawString(String.valueOf(pos.y()), left - 24, top + screenY * cell + 4);
+            g.drawString(String.valueOf(pos.wireY()), left - 24, top + screenY * cell + 4);
         }
     }
 

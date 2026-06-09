@@ -61,6 +61,18 @@ public final class Board {
         return grid[pos.y()][pos.x()];
     }
 
+    public List<Pos> occupiedPositions() {
+        List<Pos> positions = new ArrayList<>();
+        for (int y = 0; y < 10; y++) {
+            for (int x = 0; x < 9; x++) {
+                if (grid[y][x] != null) {
+                    positions.add(new Pos(x, y));
+                }
+            }
+        }
+        return positions;
+    }
+
     public void place(Pos pos, Piece piece) {
         grid[pos.y()][pos.x()] = piece;
     }
@@ -109,7 +121,7 @@ public final class Board {
                 }
                 Map<String, Object> cell = new LinkedHashMap<>();
                 cell.put("x", String.valueOf((char) ('a' + x)));
-                cell.put("y", y);
+                cell.put("y", new Pos(x, y).wireY());
                 cell.put("color", piece.color.wire());
                 cell.put("piece", piece.visible ? piece.realType.wire : piece.coverType.wire);
                 cell.put("visible", piece.visible);
@@ -125,11 +137,11 @@ public final class Board {
             Map<String, Object> cell = Json.asObject(item);
             String xText = String.valueOf(cell.get("x"));
             int x = Character.toLowerCase(xText.charAt(0)) - 'a';
-            int y = ((Number) cell.get("y")).intValue();
+            int wireY = ((Number) cell.get("y")).intValue();
             boolean visible = Boolean.TRUE.equals(cell.get("visible"));
             Color color = Color.fromWire(String.valueOf(cell.get("color")));
             PieceType type = PieceType.fromWire(cell.get("piece"));
-            board.place(new Pos(x, y), new Piece(color, type, visible ? type : null, visible));
+            board.place(Pos.fromWire(x, wireY), new Piece(color, type, visible ? type : null, visible));
         }
         return board;
     }
@@ -137,7 +149,7 @@ public final class Board {
     public String render() {
         StringBuilder out = new StringBuilder("    a  b  c  d  e  f  g  h  i\n");
         for (int y = 0; y < 10; y++) {
-            out.append(' ').append(y).append(" ");
+            out.append(' ').append(new Pos(0, y).wireY()).append(" ");
             for (int x = 0; x < 9; x++) {
                 Piece piece = grid[y][x];
                 if (piece == null) {

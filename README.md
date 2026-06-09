@@ -16,6 +16,8 @@ java -jar target/jieqi-1.0-SNAPSHOT.jar server 8888
 
 服务器会等待两个客户端连接，连接满两人后自动开始一局。服务器负责随机生成暗子真实身份、校验着法、计时、广播结果，并在 `target/records` 下保存棋谱。
 
+坐标与棋谱采用 PRD 约定：从左到右为 `a` 到 `i`，从上到下为 `9` 到 `0`，先手方在棋盘下方。
+
 ## 运行客户端
 
 打开两个终端分别运行：
@@ -49,8 +51,8 @@ java -jar target/jieqi-1.0-SNAPSHOT.jar gui localhost 8888 user2
 客户端命令：
 
 ```text
-move b7 b6
-flip b7
+move b2 b3
+flip b2
 resign
 quit
 ```
@@ -62,10 +64,10 @@ quit
 客户端也可以直接发送 JSON 行消息：
 
 ```json
-{"messageType":"move","source":"b7","destination":"b6"}
-{"messageType":"move","source":"b7","destination":"b7","isFlip":true}
+{"messageType":"move","source":"b2","destination":"b3"}
+{"messageType":"move","source":"b2","destination":"b2","isFlip":true}
 {"messageType":"Resign"}
 {"messageType":"ping","timestamp":1712345678901}
 ```
 
-服务器会广播 `gameStart`、`moveResult`、`gameOver`、`timeout` 等消息。
+服务器会广播 `gameStart`、`moveResult`、`gameOver`、`timeout` 等消息。暗子第一次移动或原地翻子后，服务器会在 `moveResult.move.type` 和顶层 `type` 返回实际翻出的棋子类型。

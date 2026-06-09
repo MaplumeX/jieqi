@@ -263,6 +263,7 @@ final class GameRoom {
     }
 
     private void handleMove(PlayerConnection player, Map<String, Object> message) {
+        long serverReceiveTime = System.currentTimeMillis();
         Move move;
         try {
             move = Move.fromMessage(message);
@@ -272,19 +273,22 @@ final class GameRoom {
         }
 
         synchronized (game) {
-            ApplyResult result = game.apply(player.color, move);
+            ApplyResult result = game.apply(player.color, move, serverReceiveTime);
             if (!result.valid()) {
                 player.send(Messages.invalidMove(result.reason(), move, game.turn().wire()));
                 return;
             }
-            turnStartTime = System.currentTimeMillis();
+            long serverSendTime = System.currentTimeMillis();
+            turnStartTime = serverSendTime;
             Map<String, Object> response = Json.obj(
                     MessageTypes.MESSAGE_TYPE, MessageTypes.MOVE_RESULT,
                     "success", true,
                     "valid", true,
-                    "move", move.toJsonObject(),
+                    "move", move.toJsonObject(result.flipResult(), serverReceiveTime, serverSendTime),
                     "turn", game.over() ? null : game.turn().wire(),
                     "turnStartTime", turnStartTime,
+                    "serverReceiveTime", serverReceiveTime,
+                    "serverSendTime", serverSendTime,
                     "board", game.board().publicCells()
             );
             if (result.flipResult() != null) {
@@ -356,6 +360,7 @@ final class GameRoom {
                 "reason", publicReason(game.resultReason()),
                 "record", game.notation()
         ));
+        closePlayers();
     }
 
     private static String publicReason(String reason) {
@@ -363,6 +368,11 @@ final class GameRoom {
             return "checkmate";
         }
         return reason;
+    }
+
+    private void closePlayers() {
+        first.close();
+        second.close();
     }
 
     private void broadcast(Map<String, Object> message) {

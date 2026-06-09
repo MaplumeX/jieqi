@@ -66,9 +66,9 @@ public final class Messages {
                 "source", move.source.wire(),
                 "destination", move.destination.wire(),
                 "fromX", String.valueOf((char) ('a' + move.source.x())),
-                "fromY", move.source.y(),
+                "fromY", move.source.wireY(),
                 "toX", String.valueOf((char) ('a' + move.destination.x())),
-                "toY", move.destination.y(),
+                "toY", move.destination.wireY(),
                 "isFlip", flip,
                 "timestamp", System.currentTimeMillis()
         );

@@ -12,19 +12,27 @@ public record Pos(int x, int y) {
             return Optional.empty();
         }
         try {
-            int y = Integer.parseInt(text.substring(1));
-            Pos pos = new Pos(file - 'a', y);
+            int wireY = Integer.parseInt(text.substring(1));
+            Pos pos = fromWire(file - 'a', wireY);
             return pos.inBoard() ? Optional.of(pos) : Optional.empty();
         } catch (NumberFormatException ex) {
             return Optional.empty();
         }
     }
 
+    public static Pos fromWire(int x, int wireY) {
+        return new Pos(x, 9 - wireY);
+    }
+
     public boolean inBoard() {
         return x >= 0 && x < 9 && y >= 0 && y < 10;
     }
 
+    public int wireY() {
+        return 9 - y;
+    }
+
     public String wire() {
-        return String.valueOf((char) ('a' + x)) + y;
+        return String.valueOf((char) ('a' + x)) + wireY();
     }
 }

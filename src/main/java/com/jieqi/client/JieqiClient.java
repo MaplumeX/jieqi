@@ -145,7 +145,7 @@ public final class JieqiClient implements ClientSession.Listener {
             System.out.println(gameState.board() == null ? "棋局尚未开始" : gameState.board().render());
             return null;
         }
-        System.out.println("未知命令。可用: move b7 b6 / flip b7 / first / second / ready / cancel / resign / board / quit / raw {json}");
+        System.out.println("未知命令。可用: move b2 b3 / flip b2 / first / second / ready / cancel / resign / board / quit / raw {json}");
         return null;
     }
 
@@ -153,7 +153,7 @@ public final class JieqiClient implements ClientSession.Listener {
         Optional<Pos> source = Pos.parse(sourceText);
         Optional<Pos> destination = Pos.parse(destinationText);
         if (source.isEmpty() || destination.isEmpty()) {
-            System.out.println("坐标格式错误，例如 b7");
+            System.out.println("坐标格式错误，例如 b2");
             return null;
         }
         if (gameState.started()) {
@@ -172,6 +172,6 @@ public final class JieqiClient implements ClientSession.Listener {
     }
 
     private static void printClientHelp() {
-        System.out.println("命令: move b7 b6 | flip b7 | first | second | ready | cancel | resign | board | quit");
+        System.out.println("命令: move b2 b3 | flip b2 | first | second | ready | cancel | resign | board | quit");
     }
 }
