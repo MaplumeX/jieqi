@@ -1,6 +1,7 @@
 package com.jieqi.domain;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Map;
@@ -19,28 +20,33 @@ public class PosAndMoveTest {
     }
 
     @Test
-    public void moveJsonUsesWireCoordinatesAndResolvedType() {
+    public void moveJsonUsesRefCoordinateFieldsOnly() {
         Move move = new Move(Pos.parse("b2").orElseThrow(), Pos.parse("b3").orElseThrow(), false, 123L, 4);
 
         Map<String, Object> json = move.toJsonObject(PieceType.ROOK, 456L, 789L);
 
-        assertEquals("b2", json.get("source"));
-        assertEquals("b3", json.get("destination"));
+        assertEquals("b", json.get("fromX"));
         assertEquals(2, json.get("fromY"));
+        assertEquals("b", json.get("toX"));
         assertEquals(3, json.get("toY"));
-        assertEquals(1, json.get("type"));
-        assertEquals(123L, json.get("clientTimestamp"));
-        assertEquals(456L, json.get("serverReceiveTime"));
-        assertEquals(789L, json.get("serverSendTime"));
-        assertEquals(789L, json.get("turnStartTime"));
+        assertEquals(false, json.get("isFlip"));
+        assertFalse(json.containsKey("source"));
+        assertFalse(json.containsKey("destination"));
+        assertFalse(json.containsKey("type"));
+        assertFalse(json.containsKey("clientTimestamp"));
+        assertFalse(json.containsKey("serverReceiveTime"));
+        assertFalse(json.containsKey("serverSendTime"));
+        assertFalse(json.containsKey("turnStartTime"));
     }
 
     @Test
-    public void parsesMoveTypeFromClientMessage() {
+    public void parsesMoveFromRefFieldsAndStillAcceptsLegacyType() {
         Move move = Move.fromMessage(Map.of(
                 "messageType", "move",
-                "source", "b2",
-                "destination", "b3",
+                "fromX", "b",
+                "fromY", 2,
+                "toX", "b",
+                "toY", 3,
                 "type", 6,
                 "timestamp", 99L
         ));
@@ -49,6 +55,6 @@ public class PosAndMoveTest {
         assertEquals(Pos.parse("b3").orElseThrow(), move.destination);
         assertEquals(Integer.valueOf(6), move.requestedType);
         assertEquals(Long.valueOf(99L), move.clientTimestamp);
-        assertTrue(move.toJsonObject().containsKey("type"));
+        assertTrue(move.requestedType != null);
     }
 }

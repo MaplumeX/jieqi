@@ -259,6 +259,12 @@ public final class JieqiGuiClient implements ClientSession.Listener {
         }
         Object source = map.get("source");
         Object destination = map.get("destination");
+        if (source == null) {
+            source = String.valueOf(map.get("fromX")) + map.get("fromY");
+        }
+        if (destination == null) {
+            destination = String.valueOf(map.get("toX")) + map.get("toY");
+        }
         return source + " -> " + destination;
     }
 

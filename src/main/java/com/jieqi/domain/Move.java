@@ -57,28 +57,11 @@ public final class Move {
 
     public Map<String, Object> toJsonObject(PieceType resolvedType, Long serverReceiveTime, Long serverSendTime) {
         Map<String, Object> move = new LinkedHashMap<>();
-        move.put("source", source.wire());
-        move.put("destination", destination.wire());
         move.put("fromX", String.valueOf((char) ('a' + source.x())));
         move.put("fromY", source.wireY());
         move.put("toX", String.valueOf((char) ('a' + destination.x())));
         move.put("toY", destination.wireY());
         move.put("isFlip", requestedFlip || isFlipOnly());
-        if (resolvedType != null) {
-            move.put("type", resolvedType.code);
-        } else if (requestedType != null) {
-            move.put("type", requestedType);
-        }
-        if (clientTimestamp != null) {
-            move.put("clientTimestamp", clientTimestamp);
-        }
-        if (serverReceiveTime != null) {
-            move.put("serverReceiveTime", serverReceiveTime);
-        }
-        if (serverSendTime != null) {
-            move.put("serverSendTime", serverSendTime);
-            move.put("turnStartTime", serverSendTime);
-        }
         return move;
     }
 

@@ -14,8 +14,13 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 final class PlayerConnection {
+    private static final ConcurrentMap<String, Account> ACCOUNTS = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<String, Boolean> ONLINE_USERS = new ConcurrentHashMap<>();
+
     final Socket socket;
     final BufferedReader in;
     private final BufferedWriter out;
@@ -25,6 +30,7 @@ final class PlayerConnection {
     boolean ready;
     Boolean wannaFirst;
     Color color;
+    private String authenticatedUserId;
 
     PlayerConnection(Socket socket) throws IOException {
         this.socket = socket;
@@ -42,8 +48,10 @@ final class PlayerConnection {
             Map<String, Object> message = Json.asObject(Json.parse(line));
             String type = MessageTypes.typeOf(message);
             if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
-                applyIdentity(message);
-                send(Messages.loginResult(userId));
+                if (!authenticate(message)) {
+                    matching = false;
+                    close();
+                }
             } else if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
                 matching = false;
                 close();
@@ -55,7 +63,7 @@ final class PlayerConnection {
         } catch (SocketTimeoutException ignored) {
             // 兼容不先登录、直接等待匹配的简易客户端。
         } catch (RuntimeException | IOException ex) {
-            send(Messages.error(400, "首条消息解析失败: " + ex.getMessage()));
+            send(Messages.error(4001, "首条消息解析失败: " + ex.getMessage()));
         } finally {
             try {
                 socket.setSoTimeout(0);
@@ -64,13 +72,60 @@ final class PlayerConnection {
         }
     }
 
-    void applyIdentity(Map<String, Object> message) {
-        Object id = message.get("userId");
-        if (id != null && !String.valueOf(id).isBlank()) {
-            userId = String.valueOf(id);
+    boolean authenticate(Map<String, Object> message) {
+        AuthResult result = MessageTypes.REGISTER.equalsIgnoreCase(MessageTypes.typeOf(message))
+                ? register(message)
+                : login(message);
+        send(Messages.loginResult(result.success, result.message, result.userId));
+        return result.success;
+    }
+
+    private AuthResult register(Map<String, Object> message) {
+        String requestedUserId = text(message.get("userId"));
+        String password = text(message.get("password"));
+        String requestedNickname = text(message.get("nickname"));
+        if (requestedUserId.isBlank() || password.isBlank()) {
+            return AuthResult.failure("注册失败: userId 和 password 不能为空", requestedUserId);
         }
-        Object name = message.get("nickname");
-        nickname = name == null || String.valueOf(name).isBlank() ? userId : String.valueOf(name);
+        Account account = new Account(password, requestedNickname.isBlank() ? requestedUserId : requestedNickname);
+        if (ACCOUNTS.putIfAbsent(requestedUserId, account) != null) {
+            return AuthResult.failure("注册失败: 账号已存在", requestedUserId);
+        }
+        return markOnline(requestedUserId, account);
+    }
+
+    private AuthResult login(Map<String, Object> message) {
+        String requestedUserId = text(message.get("userId"));
+        String password = text(message.get("password"));
+        if (requestedUserId.isBlank()) {
+            return AuthResult.failure("登录失败: userId 不能为空", requestedUserId);
+        }
+        Account account = ACCOUNTS.computeIfAbsent(requestedUserId, ignored -> new Account(password, requestedUserId));
+        if (!account.password.equals(password)) {
+            return AuthResult.failure("登录失败: 账号或密码错误", requestedUserId);
+        }
+        return markOnline(requestedUserId, account);
+    }
+
+    private AuthResult markOnline(String requestedUserId, Account account) {
+        if (requestedUserId.equals(authenticatedUserId)) {
+            applyIdentity(requestedUserId, account.nickname);
+            return AuthResult.success(requestedUserId);
+        }
+        if (ONLINE_USERS.putIfAbsent(requestedUserId, Boolean.TRUE) != null) {
+            return AuthResult.failure("登录失败: 重复登录", requestedUserId);
+        }
+        if (authenticatedUserId != null) {
+            ONLINE_USERS.remove(authenticatedUserId);
+        }
+        authenticatedUserId = requestedUserId;
+        applyIdentity(requestedUserId, account.nickname);
+        return AuthResult.success(requestedUserId);
+    }
+
+    private void applyIdentity(String requestedUserId, String requestedNickname) {
+        userId = requestedUserId;
+        nickname = requestedNickname == null || requestedNickname.isBlank() ? requestedUserId : requestedNickname;
     }
 
     synchronized void send(Map<String, Object> message) {
@@ -84,9 +139,30 @@ final class PlayerConnection {
     }
 
     void close() {
+        if (authenticatedUserId != null) {
+            ONLINE_USERS.remove(authenticatedUserId);
+            authenticatedUserId = null;
+        }
         try {
             socket.close();
         } catch (IOException ignored) {
+        }
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private record Account(String password, String nickname) {
+    }
+
+    private record AuthResult(boolean success, String message, String userId) {
+        static AuthResult success(String userId) {
+            return new AuthResult(true, "ok", userId);
+        }
+
+        static AuthResult failure(String message, String userId) {
+            return new AuthResult(false, message, userId);
         }
     }
 }

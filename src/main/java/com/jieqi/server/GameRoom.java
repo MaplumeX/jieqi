@@ -48,8 +48,8 @@ final class GameRoom {
             }
             assignColors(chooseRedPlayer());
             turnStartTime = System.currentTimeMillis();
-            sendStart(red, black);
-            sendStart(black, red);
+            sendStart(red);
+            sendStart(black);
             scheduler.scheduleAtFixedRate(this::checkTimeout, 1, 1, TimeUnit.SECONDS);
             Thread redThread = new Thread(() -> readLoop(red), "red-reader");
             Thread blackThread = new Thread(() -> readLoop(black), "black-reader");
@@ -101,7 +101,7 @@ final class GameRoom {
         } catch (SocketTimeoutException ignored) {
             // 没有大厅消息时继续等待另一方，超时后自动开局。
         } catch (RuntimeException ex) {
-            player.send(Messages.error(400, "大厅消息格式错误: " + ex.getMessage()));
+            player.send(Messages.error(4001, "大厅消息格式错误: " + ex.getMessage()));
         } catch (IOException ex) {
             player.matching = false;
         } finally {
@@ -112,9 +112,11 @@ final class GameRoom {
     private void handleLobbyMessage(PlayerConnection player, Map<String, Object> message) {
         String type = MessageTypes.typeOf(message);
         if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
-            player.applyIdentity(message);
-            player.send(Messages.loginResult(player.userId));
-            sendMatchSuccess();
+            if (player.authenticate(message)) {
+                sendMatchSuccess();
+            } else {
+                player.matching = false;
+            }
             return;
         }
         if (MessageTypes.START_MATCH.equalsIgnoreCase(type)) {
@@ -132,14 +134,14 @@ final class GameRoom {
         }
         if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
             player.matching = false;
-            opponentOf(player).send(Messages.error(409, "对手取消匹配"));
+            opponentOf(player).send(Messages.error(3002, "对手取消匹配"));
             return;
         }
         if (MessageTypes.PING.equalsIgnoreCase(type)) {
             player.send(Messages.pong(message.getOrDefault("timestamp", System.currentTimeMillis())));
             return;
         }
-        player.send(Messages.error(404, "匹配阶段不支持的 messageType: " + type));
+        player.send(Messages.error(4001, "匹配阶段不支持的 messageType: " + type));
     }
 
     private void sendRoomInfo() {
@@ -183,17 +185,13 @@ final class GameRoom {
         }
     }
 
-    private void sendStart(PlayerConnection self, PlayerConnection opponent) {
+    private void sendStart(PlayerConnection self) {
         self.send(Json.obj(
                 MessageTypes.MESSAGE_TYPE, MessageTypes.GAME_START,
-                "roomId", roomId,
                 "redPlayerId", red.userId,
                 "blackPlayerId", black.userId,
-                "opponentId", opponent.userId,
                 "yourColor", self.color.wire(),
                 "firstHand", self.color == Color.RED,
-                "turn", game.turn().wire(),
-                "turnStartTime", turnStartTime,
                 "initialBoard", game.board().publicCells()
         ));
     }
@@ -221,13 +219,12 @@ final class GameRoom {
         try {
             message = Json.asObject(Json.parse(line));
         } catch (RuntimeException ex) {
-            player.send(Messages.error(400, "JSON 格式错误: " + ex.getMessage()));
+            player.send(Messages.error(4001, "JSON 格式错误: " + ex.getMessage()));
             return;
         }
         String type = MessageTypes.typeOf(message);
         if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
-            player.applyIdentity(message);
-            player.send(Messages.loginResult(player.userId));
+            player.authenticate(message);
             return;
         }
         if (MessageTypes.START_MATCH.equalsIgnoreCase(type)) {
@@ -240,7 +237,7 @@ final class GameRoom {
             return;
         }
         if (MessageTypes.REQUEST_FIRST_HAND.equalsIgnoreCase(type)) {
-            player.send(Messages.error(409, "对局已经开始，不能再请求先手"));
+            player.send(Messages.error(3001, "对局已经开始，不能再请求先手"));
             return;
         }
         if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
@@ -256,7 +253,7 @@ final class GameRoom {
             return;
         }
         if (!MessageTypes.MOVE.equalsIgnoreCase(type)) {
-            player.send(Messages.error(404, "不支持的 messageType: " + type));
+            player.send(Messages.error(4001, "不支持的 messageType: " + type));
             return;
         }
         handleMove(player, message);
@@ -268,14 +265,14 @@ final class GameRoom {
         try {
             move = Move.fromMessage(message);
         } catch (RuntimeException ex) {
-            player.send(Messages.invalidMove(ex.getMessage()));
+            player.send(Messages.error(4001, "move 格式错误: " + ex.getMessage()));
             return;
         }
 
         synchronized (game) {
             ApplyResult result = game.apply(player.color, move, serverReceiveTime);
             if (!result.valid()) {
-                player.send(Messages.invalidMove(result.reason(), move, game.turn().wire()));
+                player.send(Messages.invalidMove(result.reason(), move, errorCodeForInvalidMove(result.reason())));
                 return;
             }
             long serverSendTime = System.currentTimeMillis();
@@ -284,16 +281,10 @@ final class GameRoom {
                     MessageTypes.MESSAGE_TYPE, MessageTypes.MOVE_RESULT,
                     "success", true,
                     "valid", true,
-                    "move", move.toJsonObject(result.flipResult(), serverReceiveTime, serverSendTime),
-                    "turn", game.over() ? null : game.turn().wire(),
-                    "turnStartTime", turnStartTime,
-                    "serverReceiveTime", serverReceiveTime,
-                    "serverSendTime", serverSendTime,
-                    "board", game.board().publicCells()
+                    "move", move.toJsonObject(result.flipResult(), serverReceiveTime, serverSendTime)
             );
             if (result.flipResult() != null) {
                 response.put("flipResult", result.flipResult().wire);
-                response.put("type", result.flipResult().code);
             }
             sendMoveResult(player, response, result);
             if (game.over()) {
@@ -347,7 +338,7 @@ final class GameRoom {
                     "winnerId", winnerConn.userId,
                     "reason", "timeout"
             ));
-            broadcastGameOver();
+            closePlayers();
         }
     }
 
@@ -357,17 +348,23 @@ final class GameRoom {
                 MessageTypes.MESSAGE_TYPE, MessageTypes.GAME_OVER,
                 "winner", game.winner() == null ? "draw" : game.winner().wire(),
                 "winnerId", winnerConn == null ? null : winnerConn.userId,
-                "reason", publicReason(game.resultReason()),
-                "record", game.notation()
+                "reason", publicReason(game.resultReason())
         ));
         closePlayers();
     }
 
     private static String publicReason(String reason) {
-        if ("kingCaptured".equals(reason)) {
-            return "checkmate";
+        if ("resign".equals(reason)) {
+            return "resign";
         }
-        return reason;
+        if ("pawnLongChaseDraw".equals(reason) || "draw40NoCapture".equals(reason)) {
+            return "draw";
+        }
+        return "checkmate";
+    }
+
+    private static int errorCodeForInvalidMove(String reason) {
+        return reason != null && reason.contains("轮到") ? 2002 : 2001;
     }
 
     private void closePlayers() {

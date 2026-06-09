@@ -1,13 +1,13 @@
 package com.jieqi.domain;
 
 public enum PieceType {
-    KING(0, "King", "K", "帅"),
-    ROOK(1, "Rook", "R", "车"),
-    KNIGHT(2, "Knight", "N", "马"),
-    CANNON(3, "Cannon", "C", "炮"),
-    PAWN(4, "Pawn", "P", "兵"),
-    GUARD(5, "Guard", "G", "士"),
-    BISHOP(6, "Bishop", "B", "相");
+    KING(0, "king", "K", "帅"),
+    ROOK(1, "rook", "R", "车"),
+    KNIGHT(2, "knight", "N", "马"),
+    CANNON(3, "cannon", "C", "炮"),
+    PAWN(4, "pawn", "P", "兵"),
+    GUARD(5, "guard", "G", "士"),
+    BISHOP(6, "bishop", "B", "相");
 
     public final int code;
     public final String wire;

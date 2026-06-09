@@ -2,6 +2,8 @@ package com.jieqi.client;
 
 import com.jieqi.domain.Board;
 import com.jieqi.domain.Color;
+import com.jieqi.domain.Move;
+import com.jieqi.domain.PieceType;
 import com.jieqi.protocol.Json;
 import com.jieqi.protocol.MessageTypes;
 import java.util.Map;
@@ -15,19 +17,17 @@ public final class ClientGameState {
         String type = MessageTypes.typeOf(message);
         if (MessageTypes.GAME_START.equals(type)) {
             myColor = Color.fromWire(String.valueOf(message.get("yourColor")));
-            turn = Color.fromWire(String.valueOf(message.get("turn")));
+            turn = Color.RED;
             board = Board.fromPublicCells(Json.asArray(message.get("initialBoard")));
             return;
         }
         if (MessageTypes.MOVE_RESULT.equals(type) && Boolean.TRUE.equals(message.get("valid"))) {
-            Object boardData = message.get("board");
-            if (boardData != null) {
-                board = Board.fromPublicCells(Json.asArray(boardData));
+            if (board != null && message.get("move") != null) {
+                Move move = Move.fromMessage(Json.asObject(message.get("move")));
+                PieceType flipResult = message.get("flipResult") == null ? null : PieceType.fromWire(message.get("flipResult"));
+                board.applyPublicMove(move, flipResult);
             }
-            Object nextTurn = message.get("turn");
-            if (nextTurn != null) {
-                turn = Color.fromWire(String.valueOf(nextTurn));
-            }
+            turn = turn.opposite();
         }
     }
 

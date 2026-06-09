@@ -5,10 +5,25 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Map;
 import java.util.Random;
 import org.junit.Test;
 
 public class GameRuleTest {
+    @Test
+    public void initialPublicBoardUsesRefCellShape() {
+        Board board = Board.initial(new Random(1));
+
+        for (Map<String, Object> cell : board.publicCells()) {
+            assertTrue(cell.containsKey("x"));
+            assertTrue(cell.containsKey("y"));
+            assertTrue(cell.containsKey("piece"));
+            assertTrue(cell.containsKey("visible"));
+            assertFalse(cell.containsKey("color"));
+            assertEquals(false, cell.get("visible"));
+        }
+    }
+
     @Test
     public void drawsAfterFortyConsecutiveNonCaptureMoves() {
         Game game = baseGame(true);

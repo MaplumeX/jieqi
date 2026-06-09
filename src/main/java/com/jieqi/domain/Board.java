@@ -23,7 +23,7 @@ public final class Board {
         int cannon = color == Color.BLACK ? 2 : 7;
         int pawn = color == Color.BLACK ? 3 : 6;
 
-        place(new Pos(4, back), new Piece(color, PieceType.KING, PieceType.KING, true));
+        place(new Pos(4, back), new Piece(color, PieceType.KING, PieceType.KING, false));
 
         List<PieceType> realTypes = new ArrayList<>();
         add(realTypes, PieceType.ROOK, 2);
@@ -122,7 +122,6 @@ public final class Board {
                 Map<String, Object> cell = new LinkedHashMap<>();
                 cell.put("x", String.valueOf((char) ('a' + x)));
                 cell.put("y", new Pos(x, y).wireY());
-                cell.put("color", piece.color.wire());
                 cell.put("piece", piece.visible ? piece.realType.wire : piece.coverType.wire);
                 cell.put("visible", piece.visible);
                 cells.add(cell);
@@ -138,12 +137,33 @@ public final class Board {
             String xText = String.valueOf(cell.get("x"));
             int x = Character.toLowerCase(xText.charAt(0)) - 'a';
             int wireY = ((Number) cell.get("y")).intValue();
+            Pos pos = Pos.fromWire(x, wireY);
             boolean visible = Boolean.TRUE.equals(cell.get("visible"));
-            Color color = Color.fromWire(String.valueOf(cell.get("color")));
+            Color color = cell.containsKey("color")
+                    ? Color.fromWire(String.valueOf(cell.get("color")))
+                    : colorFromInitialSide(pos);
             PieceType type = PieceType.fromWire(cell.get("piece"));
-            board.place(Pos.fromWire(x, wireY), new Piece(color, type, visible ? type : null, visible));
+            board.place(pos, new Piece(color, type, visible ? type : null, visible));
         }
         return board;
+    }
+
+    public void applyPublicMove(Move move, PieceType flipResult) {
+        Piece piece = get(move.source);
+        if (piece == null) {
+            return;
+        }
+        if (flipResult != null) {
+            piece.realType = flipResult;
+            piece.visible = true;
+        }
+        if (!move.isFlipOnly()) {
+            move(move.source, move.destination);
+        }
+    }
+
+    private static Color colorFromInitialSide(Pos pos) {
+        return pos.y() < 5 ? Color.BLACK : Color.RED;
     }
 
     public String render() {
