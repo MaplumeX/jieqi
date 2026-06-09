@@ -11,7 +11,7 @@ import org.junit.Test;
 
 public class GameRuleTest {
     @Test
-    public void initialPublicBoardUsesRefCellShape() {
+    public void initialPublicBoardUsesRefCellShapeAndVisibleKings() {
         Board board = Board.initial(new Random(1));
 
         for (Map<String, Object> cell : board.publicCells()) {
@@ -20,7 +20,11 @@ public class GameRuleTest {
             assertTrue(cell.containsKey("piece"));
             assertTrue(cell.containsKey("visible"));
             assertFalse(cell.containsKey("color"));
-            assertEquals(false, cell.get("visible"));
+            if (PieceType.KING.wire.equals(cell.get("piece"))) {
+                assertEquals(true, cell.get("visible"));
+            } else {
+                assertEquals(false, cell.get("visible"));
+            }
         }
     }
 

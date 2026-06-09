@@ -21,22 +21,25 @@ public final class JieqiServer {
             while (true) {
                 Socket socket = serverSocket.accept();
                 PlayerConnection player = new PlayerConnection(socket);
-                player.readInitialIdentity();
-                if (!player.matching) {
-                    continue;
-                }
-                synchronized (waiting) {
-                    waiting.add(player);
-                    System.out.println("客户端连接: " + socket.getRemoteSocketAddress());
-                    if (waiting.size() >= 2) {
-                        PlayerConnection red = waiting.remove(0);
-                        PlayerConnection black = waiting.remove(0);
-                        GameRoom room = new GameRoom(red, black);
-                        new Thread(room::start, "room-" + room.roomId).start();
-                    } else {
-                        player.send(Messages.roomInfo("等待另一位玩家连接"));
-                    }
-                }
+                new Thread(() -> preparePlayer(player, socket), "player-" + socket.getRemoteSocketAddress()).start();
+            }
+        }
+    }
+
+    private void preparePlayer(PlayerConnection player, Socket socket) {
+        if (!player.waitForMatchRequest() || !player.matching) {
+            return;
+        }
+        synchronized (waiting) {
+            waiting.add(player);
+            System.out.println("客户端请求匹配: " + socket.getRemoteSocketAddress());
+            if (waiting.size() >= 2) {
+                PlayerConnection red = waiting.remove(0);
+                PlayerConnection black = waiting.remove(0);
+                GameRoom room = new GameRoom(red, black);
+                new Thread(room::start, "room-" + room.roomId).start();
+            } else {
+                player.send(Messages.roomInfo("等待另一位玩家连接"));
             }
         }
     }

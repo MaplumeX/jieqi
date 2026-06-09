@@ -81,6 +81,10 @@ public final class Messages {
         return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.PONG, "timestamp", timestamp);
     }
 
+    public static Map<String, Object> ping(Object timestamp) {
+        return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.PING, "timestamp", timestamp);
+    }
+
     public static Map<String, Object> resign() {
         return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.RESIGN);
     }

@@ -23,7 +23,7 @@ public final class Board {
         int cannon = color == Color.BLACK ? 2 : 7;
         int pawn = color == Color.BLACK ? 3 : 6;
 
-        place(new Pos(4, back), new Piece(color, PieceType.KING, PieceType.KING, false));
+        place(new Pos(4, back), new Piece(color, PieceType.KING, PieceType.KING, true));
 
         List<PieceType> realTypes = new ArrayList<>();
         add(realTypes, PieceType.ROOK, 2);

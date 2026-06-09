@@ -23,16 +23,14 @@ public final class ClientSession implements AutoCloseable {
 
     private final String host;
     private final int port;
-    private final String userId;
     private final Listener listener;
     private volatile Socket socket;
     private volatile BufferedWriter out;
     private volatile boolean running;
 
-    public ClientSession(String host, int port, String userId, Listener listener) {
+    public ClientSession(String host, int port, Listener listener) {
         this.host = host;
         this.port = port;
-        this.userId = userId;
         this.listener = listener;
     }
 
@@ -43,11 +41,8 @@ public final class ClientSession implements AutoCloseable {
         socket = opened;
         out = writer;
         running = true;
-        send(Messages.login(userId));
-        send(Messages.startMatch());
-        send(Messages.ready());
-        listener.onConnected(this);
         new Thread(() -> readLoop(in), "client-session-reader").start();
+        listener.onConnected(this);
     }
 
     public boolean running() {
@@ -56,6 +51,34 @@ public final class ClientSession implements AutoCloseable {
 
     public void sendMove(Move move, boolean flip) throws IOException {
         send(Messages.move(move, flip));
+    }
+
+    public void login(String userId, String password) throws IOException {
+        send(Messages.login(userId, password));
+    }
+
+    public void register(String userId, String password, String nickname) throws IOException {
+        send(Messages.register(userId, password, nickname));
+    }
+
+    public void startMatch() throws IOException {
+        send(Messages.startMatch());
+    }
+
+    public void cancelMatch() throws IOException {
+        send(Messages.cancelMatch());
+    }
+
+    public void requestFirstHand(boolean wannaFirst) throws IOException {
+        send(Messages.requestFirstHand(wannaFirst));
+    }
+
+    public void ready() throws IOException {
+        send(Messages.ready());
+    }
+
+    public void ping() throws IOException {
+        send(Messages.ping(System.currentTimeMillis()));
     }
 
     public void resign() throws IOException {

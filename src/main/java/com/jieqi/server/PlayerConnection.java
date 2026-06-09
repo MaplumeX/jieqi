@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
@@ -38,38 +37,49 @@ final class PlayerConnection {
         this.out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
     }
 
-    void readInitialIdentity() {
+    boolean waitForMatchRequest() {
         try {
-            socket.setSoTimeout(2_000);
-            String line = in.readLine();
-            if (line == null) {
-                return;
-            }
-            Map<String, Object> message = Json.asObject(Json.parse(line));
-            String type = MessageTypes.typeOf(message);
-            if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
-                if (!authenticate(message)) {
+            String line;
+            while ((line = in.readLine()) != null) {
+                Map<String, Object> message = Json.asObject(Json.parse(line));
+                String type = MessageTypes.typeOf(message);
+                if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
+                    if (!authenticate(message)) {
+                        matching = false;
+                        close();
+                        return false;
+                    }
+                    continue;
+                }
+                if (MessageTypes.START_MATCH.equalsIgnoreCase(type)) {
+                    send(Messages.roomInfo("等待另一位玩家连接"));
+                    return true;
+                }
+                if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
                     matching = false;
                     close();
+                    return false;
                 }
-            } else if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
-                matching = false;
-                close();
-            } else if (MessageTypes.REQUEST_FIRST_HAND.equalsIgnoreCase(type)) {
-                wannaFirst = Boolean.TRUE.equals(message.get("wannaFirst"));
-            } else if (MessageTypes.READY.equalsIgnoreCase(type)) {
-                ready = true;
+                if (MessageTypes.REQUEST_FIRST_HAND.equalsIgnoreCase(type)) {
+                    wannaFirst = Boolean.TRUE.equals(message.get("wannaFirst"));
+                    continue;
+                }
+                if (MessageTypes.READY.equalsIgnoreCase(type)) {
+                    ready = true;
+                    continue;
+                }
+                if (MessageTypes.PING.equalsIgnoreCase(type)) {
+                    send(Messages.pong(message.getOrDefault("timestamp", System.currentTimeMillis())));
+                    continue;
+                }
+                send(Messages.error(4001, "匹配前不支持的 messageType: " + type));
             }
-        } catch (SocketTimeoutException ignored) {
-            // 兼容不先登录、直接等待匹配的简易客户端。
         } catch (RuntimeException | IOException ex) {
-            send(Messages.error(4001, "首条消息解析失败: " + ex.getMessage()));
-        } finally {
-            try {
-                socket.setSoTimeout(0);
-            } catch (IOException ignored) {
-            }
+            send(Messages.error(4001, "匹配前消息解析失败: " + ex.getMessage()));
         }
+        matching = false;
+        close();
+        return false;
     }
 
     boolean authenticate(Map<String, Object> message) {

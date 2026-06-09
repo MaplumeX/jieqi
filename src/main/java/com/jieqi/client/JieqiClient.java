@@ -17,21 +17,24 @@ public final class JieqiClient implements ClientSession.Listener {
     private final String host;
     private final int port;
     private final String userId;
+    private final String password;
     private final ClientGameState gameState = new ClientGameState();
     private volatile boolean running = true;
     private volatile ClientSession session;
 
-    public JieqiClient(String host, int port, String userId) {
+    public JieqiClient(String host, int port, String userId, String password) {
         this.host = host;
         this.port = port;
         this.userId = userId;
+        this.password = password;
     }
 
     public void start() throws IOException {
-        ClientSession clientSession = new ClientSession(host, port, userId, this);
+        ClientSession clientSession = new ClientSession(host, port, this);
         session = clientSession;
         try (clientSession; Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8)) {
             clientSession.connect();
+            clientSession.login(userId, password);
             printClientHelp();
             while (running && scanner.hasNextLine()) {
                 String line = scanner.nextLine().trim();
@@ -72,6 +75,7 @@ public final class JieqiClient implements ClientSession.Listener {
 
     private void handleServerMessage(Map<String, Object> message) {
         String type = MessageTypes.typeOf(message);
+        String captureText = captureText(message);
         gameState.applyServerMessage(message);
         if (MessageTypes.GAME_START.equals(type)) {
             System.out.println("游戏开始，你执 " + ("red".equals(String.valueOf(message.get("yourColor"))) ? "红" : "黑")
@@ -84,6 +88,19 @@ public final class JieqiClient implements ClientSession.Listener {
             System.out.println("匹配成功，房间 " + message.get("roomId")
                     + "，对手 " + message.get("opponentId")
                     + "（" + message.getOrDefault("opponentNickname", "") + "）");
+            System.out.println("可输入 first/second 选择先后手，ready 准备。");
+            return;
+        }
+        if (MessageTypes.LOGIN_RESULT.equals(type)) {
+            if (Boolean.TRUE.equals(message.get("success"))) {
+                System.out.println("登录成功: " + message.get("userId") + "。输入 match 开始匹配。");
+            } else {
+                System.out.println("登录失败: " + message.getOrDefault("message", "未知原因"));
+            }
+            return;
+        }
+        if (MessageTypes.PONG.equals(type)) {
+            System.out.println("心跳回复: " + message.get("timestamp"));
             return;
         }
         if (MessageTypes.ROOM_INFO.equals(type)) {
@@ -98,7 +115,7 @@ public final class JieqiClient implements ClientSession.Listener {
             if (Boolean.TRUE.equals(message.get("valid"))) {
                 System.out.println("走子成功: " + Json.stringify(message.get("move"))
                         + (message.get("flipResult") == null ? "" : " 翻出 " + message.get("flipResult"))
-                        + (message.get("captured") == null ? "" : " 吃掉 " + message.get("captured")));
+                        + captureText);
                 if (gameState.board() != null) {
                     System.out.println(gameState.board().render());
                 }
@@ -115,10 +132,42 @@ public final class JieqiClient implements ClientSession.Listener {
         System.out.println(Json.stringify(message));
     }
 
+    private String captureText(Map<String, Object> message) {
+        if (!MessageTypes.MOVE_RESULT.equals(MessageTypes.typeOf(message))
+                || !Boolean.TRUE.equals(message.get("valid"))) {
+            return "";
+        }
+        if (message.get("captured") != null) {
+            return " 吃掉 " + message.get("captured");
+        }
+        if (gameState.board() == null || message.get("move") == null) {
+            return "";
+        }
+        Move move;
+        try {
+            move = Move.fromMessage(Json.asObject(message.get("move")));
+        } catch (RuntimeException ex) {
+            return "";
+        }
+        if (!move.isFlipOnly() && gameState.board().get(move.destination) != null) {
+            return " 吃掉暗子（未知）";
+        }
+        return "";
+    }
+
     private Map<String, Object> commandToMessage(String line) {
         String[] parts = line.split("\\s+");
         if ("resign".equalsIgnoreCase(parts[0])) {
             return Messages.resign();
+        }
+        if ("login".equalsIgnoreCase(parts[0]) && parts.length >= 2) {
+            return Messages.login(parts[1], parts.length >= 3 ? parts[2] : "");
+        }
+        if ("register".equalsIgnoreCase(parts[0]) && parts.length >= 3) {
+            return Messages.register(parts[1], parts[2], parts.length >= 4 ? parts[3] : parts[1]);
+        }
+        if ("match".equalsIgnoreCase(parts[0])) {
+            return Messages.startMatch();
         }
         if ("ready".equalsIgnoreCase(parts[0])) {
             return Messages.ready();
@@ -131,6 +180,9 @@ public final class JieqiClient implements ClientSession.Listener {
         }
         if ("second".equalsIgnoreCase(parts[0])) {
             return Messages.requestFirstHand(false);
+        }
+        if ("ping".equalsIgnoreCase(parts[0])) {
+            return Messages.ping(System.currentTimeMillis());
         }
         if ("raw".equalsIgnoreCase(parts[0]) && line.length() > 4) {
             return Json.asObject(Json.parse(line.substring(4).trim()));
@@ -145,7 +197,7 @@ public final class JieqiClient implements ClientSession.Listener {
             System.out.println(gameState.board() == null ? "棋局尚未开始" : gameState.board().render());
             return null;
         }
-        System.out.println("未知命令。可用: move b2 b3 / flip b2 / first / second / ready / cancel / resign / board / quit / raw {json}");
+        System.out.println("未知命令。可用: login user [pass] / register user pass [nick] / match / first / second / ready / cancel / move b2 b3 / flip b2 / ping / resign / board / quit / raw {json}");
         return null;
     }
 
@@ -172,6 +224,6 @@ public final class JieqiClient implements ClientSession.Listener {
     }
 
     private static void printClientHelp() {
-        System.out.println("命令: move b2 b3 | flip b2 | first | second | ready | cancel | resign | board | quit");
+        System.out.println("命令: match | first | second | ready | cancel | move b2 b3 | flip b2 | ping | resign | board | quit");
     }
 }

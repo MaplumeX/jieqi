@@ -192,6 +192,7 @@ final class GameRoom {
                 "blackPlayerId", black.userId,
                 "yourColor", self.color.wire(),
                 "firstHand", self.color == Color.RED,
+                "turn", game.turn().wire(),
                 "initialBoard", game.board().publicCells()
         ));
     }
@@ -281,7 +282,8 @@ final class GameRoom {
                     MessageTypes.MESSAGE_TYPE, MessageTypes.MOVE_RESULT,
                     "success", true,
                     "valid", true,
-                    "move", move.toJsonObject(result.flipResult(), serverReceiveTime, serverSendTime)
+                    "move", move.toJsonObject(result.flipResult(), serverReceiveTime, serverSendTime),
+                    "turn", game.turn().wire()
             );
             if (result.flipResult() != null) {
                 response.put("flipResult", result.flipResult().wire);

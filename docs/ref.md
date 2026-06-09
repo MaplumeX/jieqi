@@ -375,8 +375,8 @@ WebSocket 服务端已启动，端口: 8887
 | ------------- | ---- | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | loginResult   | S→C  | 登录结果                                                     | success: true/false   message: 字符串（失败原因）   userId（成功时） |
 | matchSuccess  | S→C  | 匹配成功                                                     | roomId: 字符串   opponentId: 字符串   opponentNickname: 字符串 |
-| gameStart     | S→C  | 游戏开始，告知身份与先手                                     | redPlayerId: 字符串（红方，先手）   blackPlayerId: 字符串（黑方）   yourColor: "red"/"black"   firstHand: true/false（本方是否先手）   initialBoard: 棋盘数组（见下文） |
-| moveResult    | S→C  | 走子结果（valid为true发送到双方客户端,否则只发送到发送move消息的客户端） | success: true/false   move: 同客户端的 move 对象   flipResult: 若 isFlip 为真，增加该字段，值为翻出的棋子类型（见棋子类型枚举）   valid:判断客户端走子是否正确。true/false |
+| gameStart     | S→C  | 游戏开始，告知身份与先手                                     | redPlayerId: 字符串（红方，先手）   blackPlayerId: 字符串（黑方）   yourColor: "red"/"black"   firstHand: true/false（本方是否先手）   turn: "red"/"black"（当前行棋方）   initialBoard: 棋盘数组（见下文） |
+| moveResult    | S→C  | 走子结果（valid为true发送到双方客户端,否则只发送到发送move消息的客户端） | success: true/false   move: 同客户端的 move 对象   flipResult: 若 isFlip 为真，增加该字段，值为翻出的棋子类型（见棋子类型枚举）   turn: "red"/"black"（下一行棋方）   valid:判断客户端走子是否正确。true/false |
 | timeout       | S→C  | 超时判负（发送到2个客户端）                                  | loserId: 字符串   winnerId: 字符串   reason: "timeout"       |
 | gameOver      | S→C  | 游戏正常结束（广播）                                         | winner: "red"/"black"   reason: "checkmate"/"resign"   winnerId: 字符串 |
 | pong（可选）  | S→C  | 心跳回复                                                     | timestamp: 长整型（原样返回）                                |
@@ -417,7 +417,7 @@ json
 | King   | 帅（将） |
 | Pawn   | 兵（卒） |
 
-**暗棋状态**：初始所有 visible 为 false。走第一步时 isFlip 为 true，翻开的棋子类型由服务器决定并修改piece，然后visible为true。同时把相关信息发送给双方客户端。
+**暗棋状态**：初始除双方将帅外 visible 为 false，将帅 visible 为 true。暗子走第一步或原地翻子时 isFlip 为 true，翻开的棋子类型由服务器决定并修改piece，然后visible为true。同时把相关信息发送给双方客户端。
 
 ## 4. 完整通信流程示例
 
@@ -467,6 +467,8 @@ json
 
  "firstHand": true,
 
+ "turn": "red",
+
  "initialBoard": [
 
   { "x": a, "y": 0, "piece": "rook", "visible": false },
@@ -508,6 +510,8 @@ json
  "move": { "fromX":a, "fromY":0, "toX":a, "toY":2, "isFlip":true },
 
  "flipResult": "cannon",
+
+ "turn": "black",
 
  “valid”: true
 

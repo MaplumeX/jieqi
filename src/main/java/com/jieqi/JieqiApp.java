@@ -21,7 +21,8 @@ public class JieqiApp {
             String host = args.length >= 2 ? args[1] : "localhost";
             int port = args.length >= 3 ? Integer.parseInt(args[2]) : 8888;
             String userId = args.length >= 4 ? args[3] : "user-" + UUID.randomUUID().toString().substring(0, 8);
-            new JieqiClient(host, port, userId).start();
+            String password = args.length >= 5 ? args[4] : "";
+            new JieqiClient(host, port, userId, password).start();
             return;
         }
         if ("gui".equalsIgnoreCase(args[0])) {
@@ -37,7 +38,7 @@ public class JieqiApp {
     private static void printUsage() {
         System.out.println("用法:");
         System.out.println("  java -jar target/jieqi-1.0-SNAPSHOT.jar server [port]");
-        System.out.println("  java -jar target/jieqi-1.0-SNAPSHOT.jar client [host] [port] [userId]");
+        System.out.println("  java -jar target/jieqi-1.0-SNAPSHOT.jar client [host] [port] [userId] [password]");
         System.out.println("  java -jar target/jieqi-1.0-SNAPSHOT.jar gui [host] [port] [userId]");
     }
 }
