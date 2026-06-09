@@ -20,6 +20,10 @@ final class PlayerConnection {
     final BufferedReader in;
     private final BufferedWriter out;
     String userId = "guest-" + UUID.randomUUID().toString().substring(0, 8);
+    String nickname = userId;
+    boolean matching = true;
+    boolean ready;
+    Boolean wannaFirst;
     Color color;
 
     PlayerConnection(Socket socket) throws IOException {
@@ -38,11 +42,15 @@ final class PlayerConnection {
             Map<String, Object> message = Json.asObject(Json.parse(line));
             String type = MessageTypes.typeOf(message);
             if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
-                Object id = message.get("userId");
-                if (id != null && !String.valueOf(id).isBlank()) {
-                    userId = String.valueOf(id);
-                }
+                applyIdentity(message);
                 send(Messages.loginResult(userId));
+            } else if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
+                matching = false;
+                close();
+            } else if (MessageTypes.REQUEST_FIRST_HAND.equalsIgnoreCase(type)) {
+                wannaFirst = Boolean.TRUE.equals(message.get("wannaFirst"));
+            } else if (MessageTypes.READY.equalsIgnoreCase(type)) {
+                ready = true;
             }
         } catch (SocketTimeoutException ignored) {
             // 兼容不先登录、直接等待匹配的简易客户端。
@@ -54,6 +62,15 @@ final class PlayerConnection {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    void applyIdentity(Map<String, Object> message) {
+        Object id = message.get("userId");
+        if (id != null && !String.valueOf(id).isBlank()) {
+            userId = String.valueOf(id);
+        }
+        Object name = message.get("nickname");
+        nickname = name == null || String.valueOf(name).isBlank() ? userId : String.valueOf(name);
     }
 
     synchronized void send(Map<String, Object> message) {

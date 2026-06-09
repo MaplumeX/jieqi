@@ -8,6 +8,8 @@ import com.jieqi.protocol.Json;
 import com.jieqi.protocol.MessageTypes;
 import com.jieqi.protocol.Messages;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -18,24 +20,34 @@ import java.util.concurrent.TimeUnit;
 final class GameRoom {
     private static final long TURN_LIMIT_MS = 60_000L;
     private static final long NETWORK_GRACE_MS = 5_000L;
+    private static final long PRE_GAME_WAIT_MS = 10_000L;
+    private static final int LOBBY_POLL_MS = 200;
 
     final String roomId = "room-" + UUID.randomUUID().toString().substring(0, 8);
-    private final PlayerConnection red;
-    private final PlayerConnection black;
-    private final Game game = new Game(new Random());
+    private final PlayerConnection first;
+    private final PlayerConnection second;
+    private final Random random = new Random();
+    private final Game game = new Game(random);
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final RecordWriter recordWriter = new RecordWriter();
+    private PlayerConnection red;
+    private PlayerConnection black;
     private volatile long turnStartTime = System.currentTimeMillis();
 
-    GameRoom(PlayerConnection red, PlayerConnection black) {
-        this.red = red;
-        this.black = black;
-        red.color = Color.RED;
-        black.color = Color.BLACK;
+    GameRoom(PlayerConnection first, PlayerConnection second) {
+        this.first = first;
+        this.second = second;
     }
 
     void start() {
         try {
+            sendMatchSuccess();
+            collectPreGameMessages();
+            if (!first.matching || !second.matching) {
+                return;
+            }
+            assignColors(chooseRedPlayer());
+            turnStartTime = System.currentTimeMillis();
             sendStart(red, black);
             sendStart(black, red);
             scheduler.scheduleAtFixedRate(this::checkTimeout, 1, 1, TimeUnit.SECONDS);
@@ -49,9 +61,125 @@ final class GameRoom {
             Thread.currentThread().interrupt();
         } finally {
             scheduler.shutdownNow();
-            red.close();
-            black.close();
+            first.close();
+            second.close();
             recordWriter.save(roomId, game.notation());
+        }
+    }
+
+    private void sendMatchSuccess() {
+        first.send(Messages.matchSuccess(roomId, second.userId, second.nickname));
+        second.send(Messages.matchSuccess(roomId, first.userId, first.nickname));
+    }
+
+    private void collectPreGameMessages() {
+        long deadline = System.currentTimeMillis() + PRE_GAME_WAIT_MS;
+        while (System.currentTimeMillis() < deadline && first.matching && second.matching) {
+            if (first.ready && second.ready) {
+                break;
+            }
+            readLobbyMessage(first, deadline);
+            readLobbyMessage(second, deadline);
+        }
+        clearTimeout(first);
+        clearTimeout(second);
+    }
+
+    private void readLobbyMessage(PlayerConnection player, long deadline) {
+        long remaining = deadline - System.currentTimeMillis();
+        if (remaining <= 0 || !player.matching) {
+            return;
+        }
+        try {
+            player.socket.setSoTimeout((int) Math.min(LOBBY_POLL_MS, remaining));
+            String line = player.in.readLine();
+            if (line == null) {
+                player.matching = false;
+                return;
+            }
+            handleLobbyMessage(player, Json.asObject(Json.parse(line)));
+        } catch (SocketTimeoutException ignored) {
+            // 没有大厅消息时继续等待另一方，超时后自动开局。
+        } catch (RuntimeException ex) {
+            player.send(Messages.error(400, "大厅消息格式错误: " + ex.getMessage()));
+        } catch (IOException ex) {
+            player.matching = false;
+        } finally {
+            clearTimeout(player);
+        }
+    }
+
+    private void handleLobbyMessage(PlayerConnection player, Map<String, Object> message) {
+        String type = MessageTypes.typeOf(message);
+        if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
+            player.applyIdentity(message);
+            player.send(Messages.loginResult(player.userId));
+            sendMatchSuccess();
+            return;
+        }
+        if (MessageTypes.START_MATCH.equalsIgnoreCase(type)) {
+            player.send(Messages.roomInfo(opponentOf(player).ready));
+            return;
+        }
+        if (MessageTypes.READY.equalsIgnoreCase(type)) {
+            player.ready = true;
+            sendRoomInfo();
+            return;
+        }
+        if (MessageTypes.REQUEST_FIRST_HAND.equalsIgnoreCase(type)) {
+            player.wannaFirst = Boolean.TRUE.equals(message.get("wannaFirst"));
+            return;
+        }
+        if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
+            player.matching = false;
+            opponentOf(player).send(Messages.error(409, "对手取消匹配"));
+            return;
+        }
+        if (MessageTypes.PING.equalsIgnoreCase(type)) {
+            player.send(Messages.pong(message.getOrDefault("timestamp", System.currentTimeMillis())));
+            return;
+        }
+        player.send(Messages.error(404, "匹配阶段不支持的 messageType: " + type));
+    }
+
+    private void sendRoomInfo() {
+        first.send(Messages.roomInfo(second.ready));
+        second.send(Messages.roomInfo(first.ready));
+    }
+
+    private PlayerConnection chooseRedPlayer() {
+        Boolean firstWants = first.wannaFirst;
+        Boolean secondWants = second.wannaFirst;
+        if (firstWants != null && secondWants != null) {
+            if (firstWants && !secondWants) {
+                return first;
+            }
+            if (!firstWants && secondWants) {
+                return second;
+            }
+        } else if (firstWants != null) {
+            return firstWants ? first : second;
+        } else if (secondWants != null) {
+            return secondWants ? second : first;
+        }
+        return random.nextBoolean() ? first : second;
+    }
+
+    private void assignColors(PlayerConnection redPlayer) {
+        red = redPlayer;
+        black = redPlayer == first ? second : first;
+        red.color = Color.RED;
+        black.color = Color.BLACK;
+    }
+
+    private PlayerConnection opponentOf(PlayerConnection player) {
+        return player == first ? second : first;
+    }
+
+    private void clearTimeout(PlayerConnection player) {
+        try {
+            player.socket.setSoTimeout(0);
+        } catch (IOException ignored) {
         }
     }
 
@@ -98,11 +226,25 @@ final class GameRoom {
         }
         String type = MessageTypes.typeOf(message);
         if (MessageTypes.LOGIN.equalsIgnoreCase(type) || MessageTypes.REGISTER.equalsIgnoreCase(type)) {
-            Object userId = message.get("userId");
-            if (userId != null && !String.valueOf(userId).isBlank()) {
-                player.userId = String.valueOf(userId);
-            }
+            player.applyIdentity(message);
             player.send(Messages.loginResult(player.userId));
+            return;
+        }
+        if (MessageTypes.START_MATCH.equalsIgnoreCase(type)) {
+            player.send(Messages.roomInfo("对局已经开始"));
+            return;
+        }
+        if (MessageTypes.READY.equalsIgnoreCase(type)) {
+            player.ready = true;
+            sendRoomInfo();
+            return;
+        }
+        if (MessageTypes.REQUEST_FIRST_HAND.equalsIgnoreCase(type)) {
+            player.send(Messages.error(409, "对局已经开始，不能再请求先手"));
+            return;
+        }
+        if (MessageTypes.CANCEL_MATCH.equalsIgnoreCase(type)) {
+            handleResign(player);
             return;
         }
         if (MessageTypes.PING.equalsIgnoreCase(type)) {
@@ -110,12 +252,7 @@ final class GameRoom {
             return;
         }
         if (MessageTypes.RESIGN.equalsIgnoreCase(type) || "resign".equalsIgnoreCase(type)) {
-            synchronized (game) {
-                if (!game.over()) {
-                    game.resign(player.color);
-                    broadcastGameOver();
-                }
-            }
+            handleResign(player);
             return;
         }
         if (!MessageTypes.MOVE.equalsIgnoreCase(type)) {
@@ -154,11 +291,34 @@ final class GameRoom {
                 response.put("flipResult", result.flipResult().wire);
                 response.put("type", result.flipResult().code);
             }
-            if (result.capturedPiece() != null) {
-                response.put("captured", result.capturedPiece().realType.wire);
-            }
-            broadcast(response);
+            sendMoveResult(player, response, result);
             if (game.over()) {
+                broadcastGameOver();
+            }
+        }
+    }
+
+    private void sendMoveResult(PlayerConnection mover, Map<String, Object> response, ApplyResult result) {
+        PieceCapture capture = PieceCapture.from(result);
+        if (capture == null) {
+            broadcast(response);
+            return;
+        }
+        if (capture.visible) {
+            response.put("captured", capture.type);
+            broadcast(response);
+            return;
+        }
+        Map<String, Object> moverResponse = new LinkedHashMap<>(response);
+        moverResponse.put("captured", capture.type);
+        mover.send(moverResponse);
+        opponentOf(mover).send(response);
+    }
+
+    private void handleResign(PlayerConnection player) {
+        synchronized (game) {
+            if (!game.over()) {
+                game.resign(player.color);
                 broadcastGameOver();
             }
         }
@@ -193,13 +353,29 @@ final class GameRoom {
                 MessageTypes.MESSAGE_TYPE, MessageTypes.GAME_OVER,
                 "winner", game.winner() == null ? "draw" : game.winner().wire(),
                 "winnerId", winnerConn == null ? null : winnerConn.userId,
-                "reason", game.resultReason(),
+                "reason", publicReason(game.resultReason()),
                 "record", game.notation()
         ));
+    }
+
+    private static String publicReason(String reason) {
+        if ("kingCaptured".equals(reason)) {
+            return "checkmate";
+        }
+        return reason;
     }
 
     private void broadcast(Map<String, Object> message) {
         red.send(message);
         black.send(message);
+    }
+
+    private record PieceCapture(String type, boolean visible) {
+        static PieceCapture from(ApplyResult result) {
+            if (result.capturedPiece() == null) {
+                return null;
+            }
+            return new PieceCapture(result.capturedPiece().realType.wire, result.capturedPiece().visible);
+        }
     }
 }

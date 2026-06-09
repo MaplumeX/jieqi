@@ -80,6 +80,20 @@ public final class JieqiClient implements ClientSession.Listener {
             System.out.println(gameState.board().render());
             return;
         }
+        if (MessageTypes.MATCH_SUCCESS.equals(type)) {
+            System.out.println("匹配成功，房间 " + message.get("roomId")
+                    + "，对手 " + message.get("opponentId")
+                    + "（" + message.getOrDefault("opponentNickname", "") + "）");
+            return;
+        }
+        if (MessageTypes.ROOM_INFO.equals(type)) {
+            if (message.containsKey("opponentReady")) {
+                System.out.println(Boolean.TRUE.equals(message.get("opponentReady")) ? "对手已准备" : "对手未准备");
+            } else {
+                System.out.println(message.getOrDefault("message", Json.stringify(message)));
+            }
+            return;
+        }
         if (MessageTypes.MOVE_RESULT.equals(type)) {
             if (Boolean.TRUE.equals(message.get("valid"))) {
                 System.out.println("走子成功: " + Json.stringify(message.get("move"))
@@ -106,6 +120,18 @@ public final class JieqiClient implements ClientSession.Listener {
         if ("resign".equalsIgnoreCase(parts[0])) {
             return Messages.resign();
         }
+        if ("ready".equalsIgnoreCase(parts[0])) {
+            return Messages.ready();
+        }
+        if ("cancel".equalsIgnoreCase(parts[0])) {
+            return Messages.cancelMatch();
+        }
+        if ("first".equalsIgnoreCase(parts[0])) {
+            return Messages.requestFirstHand(true);
+        }
+        if ("second".equalsIgnoreCase(parts[0])) {
+            return Messages.requestFirstHand(false);
+        }
         if ("raw".equalsIgnoreCase(parts[0]) && line.length() > 4) {
             return Json.asObject(Json.parse(line.substring(4).trim()));
         }
@@ -119,7 +145,7 @@ public final class JieqiClient implements ClientSession.Listener {
             System.out.println(gameState.board() == null ? "棋局尚未开始" : gameState.board().render());
             return null;
         }
-        System.out.println("未知命令。可用: move b7 b6 / flip b7 / resign / board / quit / raw {json}");
+        System.out.println("未知命令。可用: move b7 b6 / flip b7 / first / second / ready / cancel / resign / board / quit / raw {json}");
         return null;
     }
 
@@ -146,6 +172,6 @@ public final class JieqiClient implements ClientSession.Listener {
     }
 
     private static void printClientHelp() {
-        System.out.println("命令: move b7 b6 | flip b7 | resign | board | quit");
+        System.out.println("命令: move b7 b6 | flip b7 | first | second | ready | cancel | resign | board | quit");
     }
 }

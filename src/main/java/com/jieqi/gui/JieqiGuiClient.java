@@ -194,9 +194,22 @@ public final class JieqiGuiClient implements ClientSession.Listener {
             appendLog("登录成功: " + message.getOrDefault("userId", userField.getText().trim()));
             return;
         }
+        if (MessageTypes.MATCH_SUCCESS.equals(type)) {
+            setStatus("匹配成功，等待开局");
+            appendLog("匹配成功。房间: " + message.get("roomId")
+                    + "，对手: " + message.get("opponentId")
+                    + "（" + message.getOrDefault("opponentNickname", "") + "）");
+            return;
+        }
         if (MessageTypes.ROOM_INFO.equals(type)) {
-            setStatus(String.valueOf(message.getOrDefault("message", "等待匹配")));
-            appendLog(String.valueOf(message.getOrDefault("message", "等待匹配")));
+            if (message.containsKey("opponentReady")) {
+                String text = Boolean.TRUE.equals(message.get("opponentReady")) ? "对手已准备" : "对手未准备";
+                setStatus(text);
+                appendLog(text);
+            } else {
+                setStatus(String.valueOf(message.getOrDefault("message", "等待匹配")));
+                appendLog(String.valueOf(message.getOrDefault("message", "等待匹配")));
+            }
             return;
         }
         if (MessageTypes.GAME_START.equals(type)) {

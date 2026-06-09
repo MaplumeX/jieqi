@@ -5,7 +5,12 @@ public final class MessageTypes {
 
     public static final String LOGIN = "Login";
     public static final String REGISTER = "register";
+    public static final String START_MATCH = "startMatch";
+    public static final String CANCEL_MATCH = "cancelMatch";
+    public static final String REQUEST_FIRST_HAND = "requestFirstHand";
+    public static final String READY = "Ready";
     public static final String LOGIN_RESULT = "loginResult";
+    public static final String MATCH_SUCCESS = "matchSuccess";
     public static final String ROOM_INFO = "roomInfo";
     public static final String GAME_START = "gameStart";
     public static final String MOVE = "move";

@@ -11,12 +11,41 @@ public final class Messages {
         return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.LOGIN, "userId", userId, "password", "");
     }
 
+    public static Map<String, Object> startMatch() {
+        return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.START_MATCH);
+    }
+
+    public static Map<String, Object> cancelMatch() {
+        return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.CANCEL_MATCH);
+    }
+
+    public static Map<String, Object> requestFirstHand(boolean wannaFirst) {
+        return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.REQUEST_FIRST_HAND, "wannaFirst", wannaFirst);
+    }
+
+    public static Map<String, Object> ready() {
+        return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.READY);
+    }
+
     public static Map<String, Object> loginResult(String userId) {
         return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.LOGIN_RESULT, "success", true, "message", "ok", "userId", userId);
     }
 
+    public static Map<String, Object> matchSuccess(String roomId, String opponentId, String opponentNickname) {
+        return Json.obj(
+                MessageTypes.MESSAGE_TYPE, MessageTypes.MATCH_SUCCESS,
+                "roomId", roomId,
+                "opponentId", opponentId,
+                "opponentNickname", opponentNickname
+        );
+    }
+
     public static Map<String, Object> roomInfo(String message) {
         return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.ROOM_INFO, "message", message);
+    }
+
+    public static Map<String, Object> roomInfo(boolean opponentReady) {
+        return Json.obj(MessageTypes.MESSAGE_TYPE, MessageTypes.ROOM_INFO, "opponentReady", opponentReady);
     }
 
     public static Map<String, Object> error(int code, String message) {
@@ -36,6 +65,10 @@ public final class Messages {
                 MessageTypes.MESSAGE_TYPE, MessageTypes.MOVE,
                 "source", move.source.wire(),
                 "destination", move.destination.wire(),
+                "fromX", String.valueOf((char) ('a' + move.source.x())),
+                "fromY", move.source.y(),
+                "toX", String.valueOf((char) ('a' + move.destination.x())),
+                "toY", move.destination.y(),
                 "isFlip", flip,
                 "timestamp", System.currentTimeMillis()
         );

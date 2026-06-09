@@ -22,6 +22,9 @@ public final class JieqiServer {
                 Socket socket = serverSocket.accept();
                 PlayerConnection player = new PlayerConnection(socket);
                 player.readInitialIdentity();
+                if (!player.matching) {
+                    continue;
+                }
                 synchronized (waiting) {
                     waiting.add(player);
                     System.out.println("客户端连接: " + socket.getRemoteSocketAddress());

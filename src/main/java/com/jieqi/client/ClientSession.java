@@ -44,6 +44,8 @@ public final class ClientSession implements AutoCloseable {
         out = writer;
         running = true;
         send(Messages.login(userId));
+        send(Messages.startMatch());
+        send(Messages.ready());
         listener.onConnected(this);
         new Thread(() -> readLoop(in), "client-session-reader").start();
     }
