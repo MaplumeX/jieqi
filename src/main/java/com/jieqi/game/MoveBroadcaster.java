@@ -78,6 +78,10 @@ public final class MoveBroadcaster {
                 .put("flipResult", flipResult)
                 .put("capturedType", capturedTypeWire)
                 .put("moverColor", outcome.moverColor().wire())
+                .put("turn", game.currentColor().wire())
+                .put("stepStartTime", game.stepStartTime())
+                .put("stepDeadlineMs", Game.STEP_DEADLINE_MS)
+                .put("halfMoveClock", game.halfMoveClock())
                 .build();
         session.send(com.jieqi.protocol.Json.toCompactJson(msg));
     }

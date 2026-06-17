@@ -32,6 +32,10 @@ public final class ClientSession implements JieqiClient.Listener {
     private volatile String userId;
     private volatile String nickname;
     private volatile String roomId;
+    private volatile String opponentId;
+    private volatile String opponentNickname;
+    private volatile String redNickname;
+    private volatile String blackNickname;
     private volatile Color myColor;
     private volatile boolean gameStarted;
     private volatile boolean gameOver;
@@ -39,6 +43,9 @@ public final class ClientSession implements JieqiClient.Listener {
     /** 棋盘状态：x(0..8) y(0..9) -> 棋子字符串（如 "R.rook" 或 "B.hidden"）。 */
     private final Map<String, String> board = new HashMap<>();
     private volatile Color currentTurn;
+    private volatile long stepStartTime;
+    private volatile long stepDeadlineMs;
+    private volatile int halfMoveClock;
 
     public ClientSession(String host, int port, Callback cb) throws Exception {
         this.client = new JieqiClient(new URI("ws://" + host + ":" + port));
@@ -156,11 +163,15 @@ public final class ClientSession implements JieqiClient.Listener {
         this.roomId = node.path("roomId").asText();
         String oppId = node.path("opponentId").asText("");
         String oppNick = node.path("opponentNickname").asText("");
+        if (!oppId.isEmpty()) {
+            this.opponentId = oppId;
+            this.opponentNickname = oppNick;
+        }
         if (oppId.isEmpty()) {
             callback.onInfo("匹配中，等待对手... roomId=" + roomId);
         } else {
             callback.onInfo("匹配成功: roomId=" + roomId + " 对手=" + oppId + "(" + oppNick + ")");
-            callback.onInfo("请输入 ready 准备");
+            callback.onInfo("请按 ready 准备");
         }
     }
 
@@ -173,7 +184,16 @@ public final class ClientSession implements JieqiClient.Listener {
         this.gameStarted = true;
         this.gameOver = false;
         this.myColor = Color.fromWire(node.path("yourColor").asText());
-        this.currentTurn = Color.fromWire(node.path("firstHand").asText());
+        this.currentTurn = Color.fromWire(node.path("turn").asText(
+                node.path("firstHand").asText()));
+        this.stepStartTime = node.path("stepStartTime").asLong(System.currentTimeMillis());
+        this.stepDeadlineMs = node.path("stepDeadlineMs").asLong(65_000L);
+        this.halfMoveClock = node.path("halfMoveClock").asInt(0);
+        if (node.has("redNickname") && node.has("blackNickname")) {
+            // 用于 UI 显示对手昵称
+            this.redNickname = node.path("redNickname").asText();
+            this.blackNickname = node.path("blackNickname").asText();
+        }
         // 解析 initialBoard
         board.clear();
         JsonNode arr = node.get("initialBoard");
@@ -211,8 +231,19 @@ public final class ClientSession implements JieqiClient.Listener {
         String flip = node.path("flipResult").asText(null);
         String captured = node.path("capturedType").asText(null);
 
-        if (moverColor == null || moverColor.isEmpty()) {
-            // 自己刚走子，但消息没显式标注走子方；尝试用 from 棋子推断
+        // 服务器权威的计时/回合/无吃子半步
+        if (node.has("turn")) {
+            Color t = Color.fromWire(node.path("turn").asText());
+            if (t != null) currentTurn = t;
+        }
+        if (node.has("stepStartTime")) {
+            stepStartTime = node.path("stepStartTime").asLong();
+        }
+        if (node.has("stepDeadlineMs")) {
+            stepDeadlineMs = node.path("stepDeadlineMs").asLong();
+        }
+        if (node.has("halfMoveClock")) {
+            halfMoveClock = node.path("halfMoveClock").asInt();
         }
 
         // 更新本地棋盘
@@ -220,21 +251,17 @@ public final class ClientSession implements JieqiClient.Listener {
         String toKey = toX + toY;
         String movingPiece = board.remove(fromKey);
         if (movingPiece == null) {
-            // 服务器权威，本地缺失则补一个占位
             movingPiece = moverColor + ":?";
         }
-        // 若亮出真实类型
         if (flip != null && !flip.isEmpty() && !flip.equals("null")) {
             String existingColor = movingPiece.contains(":") ? movingPiece.substring(0, movingPiece.indexOf(':')) : moverColor;
             movingPiece = existingColor + ":" + flip;
         }
-        // 被吃子移除
         board.remove(toKey);
         board.put(toKey, movingPiece);
 
-        // 切换回合
         Color mover = Color.fromWire(moverColor);
-        if (mover != null) currentTurn = mover.opponent();
+        if (mover != null && currentTurn == null) currentTurn = mover.opponent();
 
         String capMsg = (captured != null && !captured.equals("null")) ? " 吃子=" + captured : "";
         callback.onInfo((mover == null ? "?" : mover.wire()) + " 走子 " + fromX + fromY + "->" + toX + toY
@@ -265,11 +292,25 @@ public final class ClientSession implements JieqiClient.Listener {
     // ---------- getters ----------
 
     public String userId() { return userId; }
+    public String nickname() { return nickname; }
     public String roomId() { return roomId; }
+    public String opponentId() { return opponentId; }
+    public String opponentNickname() { return opponentNickname; }
+    public String redNickname() { return redNickname; }
+    public String blackNickname() { return blackNickname; }
     public Color myColor() { return myColor; }
     public Color currentTurn() { return currentTurn; }
     public boolean gameStarted() { return gameStarted; }
     public boolean gameOver() { return gameOver; }
+    public long stepStartTime() { return stepStartTime; }
+    public long stepDeadlineMs() { return stepDeadlineMs; }
+    public int halfMoveClock() { return halfMoveClock; }
     public Map<String, String> board() { return Map.copyOf(board); }
     public Optional<String> pieceAt(String x, int y) { return Optional.ofNullable(board.get(x + y)); }
+
+    /** 距离本步超时还剩多少毫秒（可能为负，表示已超时）。 */
+    public long stepRemainingMs() {
+        long now = System.currentTimeMillis();
+        return (stepStartTime + stepDeadlineMs) - now;
+    }
 }

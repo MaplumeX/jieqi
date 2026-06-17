@@ -115,9 +115,15 @@ public final class Room {
         Map<String, Object> msg = ServerMessage.builder(MessageType.GAME_START)
                 .put("redPlayerId", redSession.userId())
                 .put("blackPlayerId", blackSession.userId())
+                .put("redNickname", redSession.nickname())
+                .put("blackNickname", blackSession.nickname())
                 .put("yourColor", selfColor.wire())
                 .put("firstHand", Color.RED.wire())
                 .put("initialBoard", game.publicBoard())
+                .put("stepStartTime", game.stepStartTime())
+                .put("stepDeadlineMs", Game.STEP_DEADLINE_MS)
+                .put("turn", game.currentColor().wire())
+                .put("halfMoveClock", game.halfMoveClock())
                 .build();
         target.send(com.jieqi.protocol.Json.toCompactJson(msg));
     }
